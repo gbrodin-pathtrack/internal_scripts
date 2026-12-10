@@ -66,8 +66,6 @@ HEADERS = {0x90:parseGPSLine,
            0xE8:parseMagAccelLine
            }
 
-LINE_OFFSET = 6
-
 def byteArrFromLine(line : str):
     global UNSCRAMBLE
     if UNSCRAMBLE:
@@ -78,10 +76,12 @@ def byteArrFromLine(line : str):
 
 def parseDatFile(fileName : str):
     global UNSCRAMBLE
+    global USE_TAG_CONTACT_ID
     print("Processing",fileName)
     start = time.time()
 
     if fileName.endswith(".dat"):
+        LINE_OFFSET = 6
         #read every line from file, ignoring header lines and produce a list of np arrays of bytes
         with open(fileName, "r") as f:
             allLines = f.readlines()
@@ -97,6 +97,8 @@ def parseDatFile(fileName : str):
             ]
             UNSCRAMBLE = prevUnscramble
     else:
+        LINE_OFFSET = 0
+        USE_TAG_CONTACT_ID = True
         with open(fileName, 'rb') as f:
             fileHeader = f.read(16)
             lineLength = int.from_bytes(fileHeader[6:8], byteorder="little", signed=False)
@@ -160,7 +162,7 @@ def parseDatFile(fileName : str):
             if USE_TAG_CONTACT_ID:
                 if uhfTagID & 0xFFFF != lineTagID:
                     print("Skipping line",lineNum,"due to uhf tag ID missmatch")
-                    skipped.append(lineNum)
+                    skipped.append((0, lineNum))
                     continue
             else:
                 uhfTagID = lineTagID
@@ -177,7 +179,7 @@ def parseDatFile(fileName : str):
                 tags[tagID]["Unknown"] = []
             tags[tagID]["Unknown"].append(line)
             print("Skipping line",lineNum,"due to unknown data type",dataType)
-            skipped.append(lineNum)
+            skipped.append((tagID, lineNum))
             continue
         
         #get handler function from data type byte
@@ -193,15 +195,15 @@ def parseDatFile(fileName : str):
         except ValueError as e:
             print("Skipping line",lineNum,"due to ValueError:")
             print(e)
-            skipped.append(lineNum)
+            skipped.append((tagID, lineNum))
             continue
         except IndexError as e:
             print("Skipping line",lineNum,"due to IndexError")
-            skipped.append(lineNum)
+            skipped.append((tagID, lineNum))
             continue
         except KeyError as e:
             print("Skipping line",lineNum,"due to KeyError")
-            skipped.append(lineNum)
+            skipped.append((tagID, lineNum))
             continue
         
         #unpack returned data
@@ -211,7 +213,7 @@ def parseDatFile(fileName : str):
             tags[tagID][dataTypeStr].extend(parsedData)
 
     if(len(skipped)>0):
-        print("Skipped lines:",skipped)
+        print("Skipped lines (tagID, lineNum):",skipped)
 
     end = time.time()
     print("Time parsing lines",end-start)
@@ -281,6 +283,7 @@ if "contact" in passedArgs:
 
 if len(passedArgs) > 0:
     print("Unrecongised arguments:",passedArgs)
+    exit(1)
 
 #if CLI given take arguments as list of files
 if len(passedFiles) > 0:
